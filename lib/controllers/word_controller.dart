@@ -4,7 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 class WordController extends ChangeNotifier {
   final Box<WordModel> _wordBox;
-  
+
   List<WordModel> _allWords = [];
   List<WordModel> _searchResults = [];
   bool _isSearching = false;
@@ -24,20 +24,29 @@ class WordController extends ChangeNotifier {
   }
 
   void searchWords(String query) {
-    if (query.isEmpty) {
+    if (query.trim().isEmpty) {
       _isSearching = false;
       _searchResults = [];
     } else {
       _isSearching = true;
-      _searchResults = _allWords
-          .where((word) => word.word.toLowerCase().startsWith(query.toLowerCase()))
-          .toList();
+      final q = query.toLowerCase();
+      _searchResults = _allWords.where((word) {
+        return word.word.toLowerCase().contains(q) ||
+            word.meaning.toLowerCase().contains(q);
+      }).toList();
     }
     notifyListeners();
   }
 
   Future<void> addCustomWord(WordModel word) async {
     await _wordBox.add(word);
+    _loadWords();
+  }
+
+  /// Replace a Hive-box word with updated values
+  Future<void> updateWordModel(WordModel original, WordModel updated) async {
+    final key = original.key;
+    await _wordBox.put(key, updated);
     _loadWords();
   }
 
