@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:dictionary_app/controllers/navigation_controller.dart';
 import 'package:dictionary_app/ui/themes/app_theme.dart';
 import 'package:dictionary_app/ui/screens/home/home_screen.dart';
 import 'package:dictionary_app/ui/screens/explore/explore_screen.dart';
@@ -14,7 +16,6 @@ class MainNavShell extends StatefulWidget {
 }
 
 class _MainNavShellState extends State<MainNavShell> with SingleTickerProviderStateMixin {
-  int _currentIndex = 0;
   late AnimationController _fabController;
   late Animation<double> _fabAnimation;
 
@@ -29,7 +30,7 @@ class _MainNavShellState extends State<MainNavShell> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _fabController = AnimationController(
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 350),
       vsync: this,
     );
     _fabAnimation = CurvedAnimation(
@@ -45,64 +46,68 @@ class _MainNavShellState extends State<MainNavShell> with SingleTickerProviderSt
     super.dispose();
   }
 
-  void _onTabTapped(int index) {
-    if (index != _currentIndex) {
+  void _onTabTapped(BuildContext context, int index) {
+    final navCtrl = context.read<NavigationController>();
+    if (navCtrl.currentIndex != index) {
       _fabController.reset();
-      setState(() => _currentIndex = index);
+      navCtrl.goToTab(index);
       _fabController.forward();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          final offsetAnimation = Tween<Offset>(
-            begin: const Offset(0, 0.04),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(position: offsetAnimation, child: child),
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey<int>(_currentIndex),
-          child: _screens[_currentIndex],
-        ),
-      ),
-      floatingActionButton: ScaleTransition(
-        scale: _fabAnimation,
-        child: FloatingActionButton(
-          onPressed: () {
-            Navigator.of(context).push(AppTheme.slideUpRoute(const AddWordScreen()));
-          },
-          backgroundColor: AppTheme.primaryColor,
-          elevation: 6,
-          child: const Icon(Icons.add, color: Colors.white, size: 28),
-        ),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: _AnimatedBottomNav(
-        currentIndex: _currentIndex,
-        onTap: _onTabTapped,
-      ),
+    return Consumer<NavigationController>(
+      builder: (context, navCtrl, _) {
+        return Scaffold(
+          body: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              final offsetAnimation = Tween<Offset>(
+                begin: const Offset(0, 0.04),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: offsetAnimation, child: child),
+              );
+            },
+            child: KeyedSubtree(
+              key: ValueKey<int>(navCtrl.currentIndex),
+              child: _screens[navCtrl.currentIndex],
+            ),
+          ),
+          floatingActionButton: ScaleTransition(
+            scale: _fabAnimation,
+            child: FloatingActionButton(
+              onPressed: () {
+                Navigator.of(context).push(AppTheme.slideUpRoute(const AddWordScreen()));
+              },
+              backgroundColor: AppTheme.primaryColor,
+              elevation: 8,
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+            ),
+          ),
+          floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+          bottomNavigationBar: _AnimatedBottomNav(
+            currentIndex: navCtrl.currentIndex,
+            onTap: (i) => _onTabTapped(context, i),
+          ),
+        );
+      },
     );
   }
 }
+
+// ──────────────── Animated Bottom Nav ────────────────
 
 class _AnimatedBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
-  const _AnimatedBottomNav({
-    required this.currentIndex,
-    required this.onTap,
-  });
+  const _AnimatedBottomNav({required this.currentIndex, required this.onTap});
 
   static const _items = [
     (icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
@@ -135,7 +140,7 @@ class _AnimatedBottomNav extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               for (int i = 0; i < _items.length; i++) ...[
-                if (i == 2) const SizedBox(width: 64), // FAB notch space
+                if (i == 2) const SizedBox(width: 64), // FAB notch
                 _NavItem(
                   icon: _items[i].icon,
                   activeIcon: _items[i].activeIcon,
@@ -172,39 +177,35 @@ class _NavItem extends StatefulWidget {
 }
 
 class _NavItemState extends State<_NavItem> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnim;
-  late Animation<double> _slideAnim;
+  late AnimationController _ctrl;
+  late Animation<double> _scale;
+  late Animation<double> _slide;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
-    _scaleAnim = Tween<double>(begin: 1.0, end: 1.15).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
-    _slideAnim = Tween<double>(begin: 0.0, end: -3.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
-    if (widget.isActive) _controller.forward();
+    _ctrl = AnimationController(duration: const Duration(milliseconds: 300), vsync: this);
+    _scale = Tween<double>(begin: 1.0, end: 1.15)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack));
+    _slide = Tween<double>(begin: 0.0, end: -3.0)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
+
+    if (widget.isActive) _ctrl.forward();
   }
 
   @override
-  void didUpdateWidget(_NavItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isActive && !oldWidget.isActive) {
-      _controller.forward(from: 0);
-    } else if (!widget.isActive && oldWidget.isActive) {
-      _controller.reverse();
+  void didUpdateWidget(_NavItem old) {
+    super.didUpdateWidget(old);
+    if (widget.isActive && !old.isActive) {
+      _ctrl.forward(from: 0);
+    } else if (!widget.isActive && old.isActive) {
+      _ctrl.reverse();
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ctrl.dispose();
     super.dispose();
   }
 
@@ -214,12 +215,12 @@ class _NavItemState extends State<_NavItem> with SingleTickerProviderStateMixin 
       onTap: widget.onTap,
       behavior: HitTestBehavior.opaque,
       child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
+        animation: _ctrl,
+        builder: (context, _) {
           return Transform.translate(
-            offset: Offset(0, _slideAnim.value),
+            offset: Offset(0, _slide.value),
             child: Transform.scale(
-              scale: _scaleAnim.value,
+              scale: _scale.value,
               child: SizedBox(
                 width: 56,
                 child: Column(

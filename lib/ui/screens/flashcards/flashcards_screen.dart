@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dictionary_app/controllers/word_controller.dart';
+import 'package:dictionary_app/controllers/profile_controller.dart';
 import 'package:dictionary_app/models/word_model.dart';
 import 'package:dictionary_app/ui/themes/app_theme.dart';
 import 'dart:math' as math;
@@ -20,43 +21,52 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
   bool _isFlipped = false;
   int _mastered = 0;
   int _skipped = 0;
+
   late AnimationController _flipController;
-  late AnimationController _pageController;
-  late Animation<double> _flipAnim;
   late AnimationController _headerController;
+  late Animation<double> _flipAnim;
   late Animation<double> _headerFade;
 
   @override
   void initState() {
     super.initState();
-    _flipController = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
-    _pageController = AnimationController(vsync: this, duration: const Duration(milliseconds: 350));
-    _headerController = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
-
-    _flipAnim = Tween<double>(begin: 0, end: 1)
-        .animate(CurvedAnimation(parent: _flipController, curve: Curves.easeInOutCubic));
+    _flipController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _headerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _flipAnim = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(parent: _flipController, curve: Curves.easeInOutCubic),
+    );
     _headerFade = CurvedAnimation(parent: _headerController, curve: Curves.easeOut);
-
     _headerController.forward();
   }
 
   @override
   void dispose() {
     _flipController.dispose();
-    _pageController.dispose();
     _headerController.dispose();
     super.dispose();
   }
 
+  // ──────────────── Data ────────────────
   List<WordModel> _getFilteredWords(WordController controller) {
     switch (_filter) {
-      case FlashcardFilter.sat: return controller.satWords;
-      case FlashcardFilter.shsat: return controller.shsatWords;
-      case FlashcardFilter.custom: return controller.customWords;
-      case FlashcardFilter.all: return controller.allWords;
+      case FlashcardFilter.sat:
+        return controller.satWords;
+      case FlashcardFilter.shsat:
+        return controller.shsatWords;
+      case FlashcardFilter.custom:
+        return controller.customWords;
+      case FlashcardFilter.all:
+        return controller.allWords;
     }
   }
 
+  // ──────────────── Actions ────────────────
   void _flipCard() {
     if (_flipController.isAnimating) return;
     if (_isFlipped) {
@@ -67,48 +77,66 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     setState(() => _isFlipped = !_isFlipped);
   }
 
-  void _nextCard(int total) async {
+  void _resetCard() {
+    _flipController.reset();
+    setState(() => _isFlipped = false);
+  }
+
+  void _goToNext(int total) {
     if (_currentIndex >= total - 1) return;
-    _pageController.reset();
-    setState(() {
-      _currentIndex++;
-      _isFlipped = false;
-    });
-    _flipController.reset();
-    _pageController.forward();
+    _resetCard();
+    setState(() => _currentIndex++);
   }
 
-  void _prevCard() async {
+  void _goToPrev() {
     if (_currentIndex <= 0) return;
-    _pageController.reset();
-    setState(() {
-      _currentIndex--;
-      _isFlipped = false;
-    });
-    _flipController.reset();
-    _pageController.forward();
+    _resetCard();
+    setState(() => _currentIndex--);
   }
 
+  /// Mark current word as mastered — updates ProfileController
   void _markMastered(int total) {
+    context.read<ProfileController>().markWordLearned(); // ← updates daily goal + streak
     setState(() => _mastered++);
-    _nextCard(total);
+    if (_currentIndex < total - 1) {
+      _goToNext(total);
+    } else {
+      _resetCard();
+      setState(() => _currentIndex = total); // triggers session complete
+    }
   }
 
   void _markSkipped(int total) {
     setState(() => _skipped++);
-    _nextCard(total);
+    if (_currentIndex < total - 1) {
+      _goToNext(total);
+    } else {
+      _resetCard();
+      setState(() => _currentIndex = total);
+    }
   }
 
   void _resetSession() {
+    _resetCard();
     setState(() {
       _currentIndex = 0;
-      _isFlipped = false;
       _mastered = 0;
       _skipped = 0;
     });
-    _flipController.reset();
   }
 
+  void _changeFilter(FlashcardFilter f) {
+    if (_filter == f) return;
+    _resetCard();
+    setState(() {
+      _filter = f;
+      _currentIndex = 0;
+      _mastered = 0;
+      _skipped = 0;
+    });
+  }
+
+  // ──────────────── Build ────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -117,20 +145,22 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
         child: Consumer<WordController>(
           builder: (context, controller, _) {
             final words = _getFilteredWords(controller);
+            final isDone = words.isNotEmpty && _currentIndex >= words.length;
 
             return Column(
               children: [
                 _buildHeader(words.length),
-                _buildFilterChips(),
+                _buildFilterBar(),
                 Expanded(
                   child: words.isEmpty
                       ? _buildEmptyState()
-                      : _currentIndex >= words.length
+                      : isDone
                           ? _buildSessionComplete(words.length)
                           : Column(
                               children: [
                                 _buildProgressBar(words.length),
                                 Expanded(child: _buildCardArea(words[_currentIndex])),
+                                _buildHint(),
                                 _buildActionButtons(words.length),
                                 const SizedBox(height: 20),
                               ],
@@ -144,6 +174,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     );
   }
 
+  // ──────────────── Header ────────────────
   Widget _buildHeader(int total) {
     return FadeTransition(
       opacity: _headerFade,
@@ -156,7 +187,10 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Flashcards', style: Theme.of(context).textTheme.displayMedium),
-                Text('$total card${total != 1 ? 's' : ''} available', style: Theme.of(context).textTheme.bodyMedium),
+                Text(
+                  '$total card${total != 1 ? 's' : ''} available',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ],
             ),
             Row(
@@ -172,7 +206,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     );
   }
 
-  Widget _buildFilterChips() {
+  // ──────────────── Filter Bar ────────────────
+  Widget _buildFilterBar() {
     final filters = [
       (FlashcardFilter.all, 'All'),
       (FlashcardFilter.sat, 'SAT'),
@@ -190,16 +225,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
             return Padding(
               padding: const EdgeInsets.only(right: 8),
               child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _filter = f.$1;
-                    _currentIndex = 0;
-                    _isFlipped = false;
-                    _mastered = 0;
-                    _skipped = 0;
-                  });
-                  _flipController.reset();
-                },
+                onTap: () => _changeFilter(f.$1),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
@@ -208,8 +234,19 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
                     color: isSelected ? null : Colors.white,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: isSelected
-                        ? [BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 3))]
-                        : [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 5)],
+                        ? [
+                            BoxShadow(
+                              color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            )
+                          ]
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.05),
+                              blurRadius: 5,
+                            )
+                          ],
                   ),
                   child: Text(
                     f.$2,
@@ -228,6 +265,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     );
   }
 
+  // ──────────────── Progress Bar ────────────────
   Widget _buildProgressBar(int total) {
     final progress = total > 0 ? (_currentIndex / total).clamp(0.0, 1.0) : 0.0;
     return Padding(
@@ -239,11 +277,19 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
             children: [
               Text(
                 'Card ${_currentIndex + 1} of $total',
-                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Text(
                 '${(progress * 100).toInt()}%',
-                style: const TextStyle(color: AppTheme.primaryColor, fontSize: 13, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  color: AppTheme.primaryColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ],
           ),
@@ -269,27 +315,29 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     );
   }
 
+  // ──────────────── Card Area (3D flip) ────────────────
   Widget _buildCardArea(WordModel word) {
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       child: GestureDetector(
         onTap: _flipCard,
         child: AnimatedBuilder(
           animation: _flipAnim,
           builder: (context, child) {
             final angle = _flipAnim.value * math.pi;
-            final isShowingFront = angle <= math.pi / 2;
+            final showingFront = angle <= math.pi / 2;
 
             return Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, 0.001)
                 ..rotateY(angle),
-              child: isShowingFront
+              child: showingFront
                   ? _CardFace(
                       key: const ValueKey('front'),
-                      word: word.word,
-                      partOfSpeech: word.partOfSpeech,
+                      topLabel: 'WORD',
+                      mainText: word.word,
+                      subText: word.partOfSpeech,
                       isBack: false,
                     )
                   : Transform(
@@ -297,10 +345,11 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
                       transform: Matrix4.identity()..rotateY(math.pi),
                       child: _CardFace(
                         key: const ValueKey('back'),
-                        word: word.meaning,
-                        partOfSpeech: word.childFriendlyMeaning,
+                        topLabel: 'MEANING',
+                        mainText: word.meaning,
+                        subText: word.childFriendlyMeaning,
                         isBack: true,
-                        exampleSentence: word.exampleSentence,
+                        bottomText: word.exampleSentence,
                       ),
                     ),
             );
@@ -310,87 +359,71 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     );
   }
 
-  Widget _buildActionButtons(int total) {
+  // ──────────────── Hint ────────────────
+  Widget _buildHint() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Row(
-        children: [
-          // Prev
-          _buildCircleButton(
-            icon: Icons.arrow_back_ios_rounded,
-            onTap: _prevCard,
-            color: AppTheme.textSecondary,
-          ),
-          const SizedBox(width: 12),
-          // Skip
-          Expanded(
-            child: _buildActionBtn(
-              label: 'Skip',
-              icon: Icons.skip_next_rounded,
-              color: AppTheme.textSecondary,
-              onTap: () => _markSkipped(total),
-            ),
-          ),
-          const SizedBox(width: 12),
-          // Mastered
-          Expanded(
-            child: _buildActionBtn(
-              label: 'Got it! ✓',
-              icon: Icons.check_rounded,
-              color: AppTheme.accentGreen,
-              onTap: () => _markMastered(total),
-            ),
-          ),
-          const SizedBox(width: 12),
-          // Next
-          _buildCircleButton(
-            icon: Icons.arrow_forward_ios_rounded,
-            onTap: () => _nextCard(total),
-            color: AppTheme.primaryColor,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCircleButton({required IconData icon, required VoidCallback onTap, required Color color}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: color, size: 18),
-      ),
-    );
-  }
-
-  Widget _buildActionBtn({required String label, required IconData icon, required Color color, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: AnimatedOpacity(
+        opacity: _isFlipped ? 0 : 1,
+        duration: const Duration(milliseconds: 200),
+        child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: color, size: 18),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 13)),
+            Icon(Icons.touch_app_rounded, size: 14, color: AppTheme.textSecondary),
+            SizedBox(width: 4),
+            Text(
+              'Tap card to reveal meaning',
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+            ),
           ],
         ),
       ),
     );
   }
 
+  // ──────────────── Action Buttons ────────────────
+  Widget _buildActionButtons(int total) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(
+        children: [
+          _CircleBtn(
+            icon: Icons.arrow_back_ios_rounded,
+            color: AppTheme.textSecondary,
+            onTap: _goToPrev,
+            enabled: _currentIndex > 0,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _ActionBtn(
+              label: 'Skip',
+              icon: Icons.skip_next_rounded,
+              color: AppTheme.textSecondary,
+              onTap: () => _markSkipped(total),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _ActionBtn(
+              label: 'Got it! ✓',
+              icon: Icons.check_rounded,
+              color: AppTheme.accentGreen,
+              onTap: () => _markMastered(total),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _CircleBtn(
+            icon: Icons.arrow_forward_ios_rounded,
+            color: AppTheme.primaryColor,
+            onTap: () => _goToNext(total),
+            enabled: _currentIndex < total - 1,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ──────────────── Empty State ────────────────
   Widget _buildEmptyState() {
     return Center(
       child: Column(
@@ -400,17 +433,29 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
             tween: Tween(begin: 0.0, end: 1.0),
             duration: const Duration(milliseconds: 600),
             curve: Curves.easeOutBack,
-            builder: (c, v, child) => Transform.scale(scale: v, child: child),
-            child: const Icon(Icons.style_outlined, size: 100, color: Colors.grey),
+            builder: (context, v, child) => Transform.scale(scale: v, child: child),
+            child: Icon(Icons.style_outlined, size: 90,
+                color: AppTheme.textSecondary.withValues(alpha: 0.3)),
           ),
           const SizedBox(height: 20),
-          const Text('No cards in this category.', style: TextStyle(color: AppTheme.textSecondary, fontSize: 16)),
+          const Text(
+            'No cards in this category.',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 16),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Try another filter or add words.',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+          ),
         ],
       ),
     );
   }
 
+  // ──────────────── Session Complete ────────────────
   Widget _buildSessionComplete(int total) {
+    final accuracy = total > 0 ? ((_mastered / total) * 100).round() : 0;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(40),
@@ -421,24 +466,39 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
               tween: Tween(begin: 0.0, end: 1.0),
               duration: const Duration(milliseconds: 700),
               curve: Curves.easeOutBack,
-              builder: (c, v, child) => Transform.scale(scale: v, child: child),
+              builder: (context, v, child) => Transform.scale(scale: v, child: child),
               child: Container(
                 width: 120,
                 height: 120,
                 decoration: BoxDecoration(
                   gradient: AppTheme.primaryGradient,
                   shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.4), blurRadius: 20, offset: const Offset(0, 8))],
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.4),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
                 ),
                 child: const Icon(Icons.emoji_events_rounded, size: 64, color: Colors.white),
               ),
             ),
             const SizedBox(height: 24),
-            Text('Session Complete! 🎉', style: Theme.of(context).textTheme.displayMedium),
-            const SizedBox(height: 12),
-            _buildResultRow('✅ Mastered', _mastered),
-            _buildResultRow('⏭️ Skipped', _skipped),
-            _buildResultRow('📚 Total', total),
+            Text(
+              'Session Complete! 🎉',
+              style: Theme.of(context).textTheme.displayMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Accuracy: $accuracy%',
+              style: const TextStyle(
+                  fontSize: 16, color: AppTheme.accentGreen, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 24),
+            _resultRow('✅ Mastered', _mastered, AppTheme.accentGreen),
+            _resultRow('⏭️ Skipped', _skipped, AppTheme.textSecondary),
+            _resultRow('📚 Total Cards', total, AppTheme.primaryColor),
             const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,
@@ -454,32 +514,38 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with TickerProvider
     );
   }
 
-  Widget _buildResultRow(String label, int count) {
+  Widget _resultRow(String label, int count, Color color) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 16, color: AppTheme.textSecondary)),
-          Text('$count', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+          Text(label, style: const TextStyle(fontSize: 15, color: AppTheme.textSecondary)),
+          Text(
+            '$count',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
+          ),
         ],
       ),
     );
   }
 }
 
+// ──────────────── Card Face Widget ────────────────
 class _CardFace extends StatelessWidget {
-  final String word;
-  final String partOfSpeech;
+  final String topLabel;
+  final String mainText;
+  final String subText;
   final bool isBack;
-  final String? exampleSentence;
+  final String? bottomText;
 
   const _CardFace({
     super.key,
-    required this.word,
-    required this.partOfSpeech,
+    required this.topLabel,
+    required this.mainText,
+    required this.subText,
     required this.isBack,
-    this.exampleSentence,
+    this.bottomText,
   });
 
   @override
@@ -503,48 +569,47 @@ class _CardFace extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          // Corner decoration
+          // Decorative circles
           Positioned(
-            top: -20,
-            right: -20,
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isBack ? Colors.white.withValues(alpha: 0.08) : AppTheme.primaryColor.withValues(alpha: 0.04),
-              ),
+            top: -24,
+            right: -24,
+            child: _DecoCircle(
+              size: 120,
+              color: isBack
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : AppTheme.primaryColor.withValues(alpha: 0.04),
             ),
           ),
           Positioned(
-            bottom: -30,
-            left: -30,
-            child: Container(
-              width: 150,
-              height: 150,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isBack ? Colors.white.withValues(alpha: 0.05) : AppTheme.secondaryColor.withValues(alpha: 0.04),
-              ),
+            bottom: -32,
+            left: -32,
+            child: _DecoCircle(
+              size: 150,
+              color: isBack
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : AppTheme.secondaryColor.withValues(alpha: 0.04),
             ),
           ),
           // Content
           Padding(
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.all(30),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Top bar
                 Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: isBack ? Colors.white.withValues(alpha: 0.2) : AppTheme.primaryColor.withValues(alpha: 0.1),
+                        color: isBack
+                            ? Colors.white.withValues(alpha: 0.2)
+                            : AppTheme.primaryColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        isBack ? 'MEANING' : 'WORD',
+                        topLabel,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -556,39 +621,46 @@ class _CardFace extends StatelessWidget {
                     const Spacer(),
                     Icon(
                       Icons.touch_app_rounded,
-                      size: 18,
-                      color: isBack ? Colors.white38 : AppTheme.textSecondary.withValues(alpha: 0.4),
+                      size: 16,
+                      color: isBack
+                          ? Colors.white38
+                          : AppTheme.textSecondary.withValues(alpha: 0.35),
                     ),
                     const SizedBox(width: 4),
                     Text(
                       'Tap to flip',
                       style: TextStyle(
                         fontSize: 11,
-                        color: isBack ? Colors.white38 : AppTheme.textSecondary.withValues(alpha: 0.4),
+                        color: isBack
+                            ? Colors.white38
+                            : AppTheme.textSecondary.withValues(alpha: 0.35),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 28),
+                // Main word/meaning
                 Text(
-                  word,
+                  mainText,
                   style: TextStyle(
-                    fontSize: isBack ? 22 : 38,
+                    fontSize: isBack ? 20 : 38,
                     fontWeight: FontWeight.bold,
                     color: isBack ? Colors.white : AppTheme.textPrimary,
                     height: 1.3,
                   ),
                 ),
                 const SizedBox(height: 12),
+                // Sub text (part of speech / child-friendly)
                 Text(
-                  partOfSpeech,
+                  subText,
                   style: TextStyle(
                     fontSize: 14,
                     color: isBack ? Colors.white70 : AppTheme.textSecondary,
                     height: 1.5,
                   ),
                 ),
-                if (isBack && exampleSentence != null && exampleSentence!.isNotEmpty) ...[
+                // Example sentence (back only)
+                if (isBack && bottomText != null && bottomText!.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -597,7 +669,7 @@ class _CardFace extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
-                      '"$exampleSentence"',
+                      '"$bottomText"',
                       style: const TextStyle(
                         fontSize: 13,
                         color: Colors.white,
@@ -616,6 +688,22 @@ class _CardFace extends StatelessWidget {
   }
 }
 
+class _DecoCircle extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _DecoCircle({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+    );
+  }
+}
+
+// ──────────────── Helper Widgets ────────────────
 class _StatsChip extends StatelessWidget {
   final String label;
   final Color color;
@@ -631,7 +719,84 @@ class _StatsChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12),
+        style: TextStyle(
+            color: color, fontWeight: FontWeight.bold, fontSize: 12),
+      ),
+    );
+  }
+}
+
+class _CircleBtn extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  final bool enabled;
+
+  const _CircleBtn({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: (enabled ? color : Colors.grey).withValues(alpha: 0.1),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          icon,
+          color: enabled ? color : Colors.grey,
+          size: 18,
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionBtn extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionBtn({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                  color: color, fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+          ],
+        ),
       ),
     );
   }

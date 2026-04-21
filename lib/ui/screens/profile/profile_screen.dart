@@ -261,7 +261,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
           children: [
             Expanded(child: _StatCard(icon: Icons.menu_book_rounded, label: 'Total Words', value: '${word.allWords.length}', color: AppTheme.primaryColor)),
             const SizedBox(width: 12),
-            Expanded(child: _StatCard(icon: Icons.check_circle_rounded, label: 'Learned', value: '${profile.wordsLearned}', color: AppTheme.accentGreen)),
+            Expanded(child: _StatCard(icon: Icons.check_circle_rounded, label: 'All-Time', value: '${profile.totalLearned}', color: AppTheme.accentGreen)),
             const SizedBox(width: 12),
             Expanded(child: _StatCard(icon: Icons.local_fire_department_rounded, label: 'Streak', value: '${profile.streakDays}d', color: Colors.deepOrangeAccent)),
           ],

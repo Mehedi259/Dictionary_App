@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dictionary_app/controllers/word_controller.dart';
 import 'package:dictionary_app/controllers/profile_controller.dart';
+import 'package:dictionary_app/controllers/navigation_controller.dart';
 import 'package:dictionary_app/ui/themes/app_theme.dart';
 import 'package:dictionary_app/ui/screens/word_details/word_details_screen.dart';
 import 'package:dictionary_app/models/word_model.dart';
@@ -36,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _headerController.forward();
 
     _tts.setLanguage('en-US');
-    _tts.setSpeechRate(0.5);
+    _tts.setSpeechRate(0.45);
   }
 
   @override
@@ -45,6 +46,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _headerController.dispose();
     _tts.stop();
     super.dispose();
+  }
+
+  void _goToTab(int index) {
+    context.read<NavigationController>().goToTab(index);
   }
 
   @override
@@ -62,13 +67,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildHeader(),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     _buildSearchBar(),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     _buildProgressCard(),
-                    const SizedBox(height: 24),
-                    _buildCategorySection(),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
+                    _buildQuickAccess(),
+                    const SizedBox(height: 20),
                     _buildSectionTitle('All Words'),
                     const SizedBox(height: 12),
                   ],
@@ -83,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  // ──────────────── Header ────────────────
   Widget _buildHeader() {
     return SlideTransition(
       position: _headerSlide,
@@ -110,33 +116,36 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   ),
                 ),
                 const SizedBox(width: 12),
-                Hero(
-                  tag: 'profile-avatar',
-                  child: Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [AppTheme.primaryColor, AppTheme.tertiaryColor],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.35),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+                GestureDetector(
+                  onTap: () => _goToTab(NavigationController.profileTab),
+                  child: Hero(
+                    tag: 'profile-avatar',
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [AppTheme.primaryColor, AppTheme.tertiaryColor],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'L',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppTheme.primaryColor.withValues(alpha: 0.35),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Text(
+                          profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'L',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -150,6 +159,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  // ──────────────── Search Bar ────────────────
   Widget _buildSearchBar() {
     return Container(
       decoration: BoxDecoration(
@@ -201,89 +211,117 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  // ──────────────── Progress Card ────────────────
   Widget _buildProgressCard() {
     return Consumer<ProfileController>(
       builder: (context, profile, _) {
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: AppTheme.cardGradient,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.primaryColor.withValues(alpha: 0.4),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    "Today's Goal",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${profile.wordsLearned}/${profile.dailyGoal} words',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+        final isGoalDone = profile.isGoalReached;
+
+        return GestureDetector(
+          onTap: () => _goToTab(NavigationController.flashcardsTab),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 400),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: isGoalDone
+                  ? const LinearGradient(
+                      colors: [Color(0xFF43D896), Color(0xFF38B6FF)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : AppTheme.cardGradient,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: (isGoalDone ? AppTheme.accentGreen : AppTheme.primaryColor)
+                      .withValues(alpha: 0.4),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      "Today's Goal",
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: profile.goalProgress),
-                duration: const Duration(milliseconds: 800),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: value,
-                          backgroundColor: Colors.white.withValues(alpha: 0.25),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-                          minHeight: 8,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${profile.wordsLearned}/${profile.dailyGoal} words',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        value >= 1.0 ? '🎉 Daily goal achieved!' : '${(value * 100).toInt()}% completed',
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  _buildStatChip(Icons.local_fire_department_rounded, '${profile.streakDays} day streak', Colors.orangeAccent),
-                  const SizedBox(width: 12),
-                  _buildStatChip(Icons.stars_rounded, 'Keep it up!', Colors.yellowAccent),
-                ],
-              ),
-            ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: profile.goalProgress),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: value,
+                            backgroundColor: Colors.white.withValues(alpha: 0.25),
+                            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                            minHeight: 8,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 400),
+                          child: Text(
+                            isGoalDone
+                                ? '🎉 Daily goal achieved! Amazing!'
+                                : '${(value * 100).toInt()}% — Tap to study flashcards',
+                            key: ValueKey(isGoalDone),
+                            style: const TextStyle(color: Colors.white, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    _buildStatChip(
+                      Icons.local_fire_department_rounded,
+                      '${profile.streakDays} day streak',
+                      Colors.orangeAccent,
+                    ),
+                    const SizedBox(width: 12),
+                    _buildStatChip(
+                      Icons.school_rounded,
+                      '${profile.totalLearned} all time',
+                      Colors.yellowAccent,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -297,13 +335,18 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         const SizedBox(width: 4),
         Text(
           label,
-          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildCategorySection() {
+  // ──────────────── Quick Access ────────────────
+  Widget _buildQuickAccess() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -312,15 +355,47 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         Row(
           children: [
             Expanded(
-              child: _buildCategoryCard('SAT List', Icons.menu_book_rounded, AppTheme.secondaryColor, 1),
+              child: _QuickCard(
+                title: 'SAT List',
+                icon: Icons.menu_book_rounded,
+                color: AppTheme.secondaryColor,
+                count: context.watch<WordController>().satWords.length,
+                delay: 0,
+                onTap: () => _goToTab(NavigationController.exploreTab),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _buildCategoryCard('SHSAT List', Icons.school_rounded, AppTheme.accentGold, 2),
+              child: _QuickCard(
+                title: 'SHSAT',
+                icon: Icons.school_rounded,
+                color: AppTheme.accentGold,
+                count: context.watch<WordController>().shsatWords.length,
+                delay: 80,
+                onTap: () => _goToTab(NavigationController.exploreTab),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _buildCategoryCard('My Words', Icons.bookmark_rounded, AppTheme.accentGreen, 3),
+              child: _QuickCard(
+                title: 'My Words',
+                icon: Icons.bookmark_rounded,
+                color: AppTheme.accentGreen,
+                count: context.watch<WordController>().customWords.length,
+                delay: 160,
+                onTap: () => _goToTab(NavigationController.exploreTab),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _QuickCard(
+                title: 'Cards',
+                icon: Icons.style_rounded,
+                color: AppTheme.primaryColor,
+                count: context.watch<WordController>().allWords.length,
+                delay: 240,
+                onTap: () => _goToTab(NavigationController.flashcardsTab),
+              ),
             ),
           ],
         ),
@@ -328,62 +403,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _buildCategoryCard(String title, IconData icon, Color color, int delayIndex) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 400 + delayIndex * 100),
-      curve: Curves.easeOutBack,
-      builder: (context, value, child) {
-        return Transform.scale(scale: value, child: child);
-      },
-      child: GestureDetector(
-        onTap: () {
-          // Navigate to explore tab with filter
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: color, size: 22),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildSectionTitle(String title) {
     return Text(title, style: Theme.of(context).textTheme.titleLarge);
   }
 
+  // ──────────────── Word List ────────────────
   Widget _buildWordList() {
     return Consumer<WordController>(
       builder: (context, controller, _) {
@@ -396,9 +420,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 padding: const EdgeInsets.all(48),
                 child: Column(
                   children: [
-                    Icon(Icons.menu_book_outlined, size: 80, color: AppTheme.textSecondary.withValues(alpha: 0.4)),
+                    Icon(
+                      Icons.menu_book_outlined,
+                      size: 80,
+                      color: AppTheme.textSecondary.withValues(alpha: 0.4),
+                    ),
                     const SizedBox(height: 16),
-                    const Text('No words yet.\nTap + to add your first word!', textAlign: TextAlign.center),
+                    const Text(
+                      'No words yet.\nTap + to add your first word!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppTheme.textSecondary),
+                    ),
                   ],
                 ),
               ),
@@ -417,7 +449,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   index: index,
                   onSpeak: () => _tts.speak(word.word),
                   onTap: () {
-                    Navigator.of(context).push(AppTheme.slideUpRoute(WordDetailsScreen(word: word)));
+                    Navigator.of(context).push(
+                      AppTheme.slideUpRoute(WordDetailsScreen(word: word)),
+                    );
                   },
                 );
               },
@@ -430,6 +464,105 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 }
 
+// ──────────────── Quick Access Card ────────────────
+class _QuickCard extends StatefulWidget {
+  final String title;
+  final IconData icon;
+  final Color color;
+  final int count;
+  final int delay;
+  final VoidCallback onTap;
+
+  const _QuickCard({
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.count,
+    required this.delay,
+    required this.onTap,
+  });
+
+  @override
+  State<_QuickCard> createState() => _QuickCardState();
+}
+
+class _QuickCardState extends State<_QuickCard> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
+    _scale = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack);
+    Future.delayed(Duration(milliseconds: widget.delay), () {
+      if (mounted) _ctrl.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scale,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: widget.color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(widget.icon, color: widget.color, size: 22),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${widget.count}',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: widget.color,
+                ),
+              ),
+              Text(
+                widget.title,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ──────────────── Animated Word Card ────────────────
 class _AnimatedWordCard extends StatefulWidget {
   final WordModel word;
   final int index;
@@ -447,8 +580,9 @@ class _AnimatedWordCard extends StatefulWidget {
   State<_AnimatedWordCard> createState() => _AnimatedWordCardState();
 }
 
-class _AnimatedWordCardState extends State<_AnimatedWordCard> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _AnimatedWordCardState extends State<_AnimatedWordCard>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
   bool _isSpeaking = false;
@@ -456,32 +590,32 @@ class _AnimatedWordCardState extends State<_AnimatedWordCard> with SingleTickerP
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-    _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
+    _fadeAnim = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
     _slideAnim = Tween<Offset>(
       begin: const Offset(0, 0.2),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
 
-    Future.delayed(Duration(milliseconds: widget.index * 60), () {
-      if (mounted) _controller.forward();
+    Future.delayed(Duration(milliseconds: widget.index * 55), () {
+      if (mounted) _ctrl.forward();
     });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ctrl.dispose();
     super.dispose();
   }
 
   Color get _badgeColor {
     switch (widget.word.listName) {
-      case 'SAT': return AppTheme.secondaryColor;
-      case 'SHSAT': return AppTheme.accentGold;
-      default: return AppTheme.accentGreen;
+      case 'SAT':
+        return AppTheme.secondaryColor;
+      case 'SHSAT':
+        return AppTheme.accentGold;
+      default:
+        return AppTheme.accentGreen;
     }
   }
 
@@ -496,7 +630,6 @@ class _AnimatedWordCardState extends State<_AnimatedWordCard> with SingleTickerP
           child: Material(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
-            elevation: 0,
             child: InkWell(
               onTap: widget.onTap,
               borderRadius: BorderRadius.circular(20),
@@ -526,7 +659,8 @@ class _AnimatedWordCardState extends State<_AnimatedWordCard> with SingleTickerP
                               ),
                               if (widget.word.listName != null)
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: _badgeColor.withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(8),
@@ -581,10 +715,16 @@ class _AnimatedWordCardState extends State<_AnimatedWordCard> with SingleTickerP
                               : AppTheme.primaryColor.withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          _isSpeaking ? Icons.volume_up_rounded : Icons.volume_up_outlined,
-                          color: _isSpeaking ? Colors.white : AppTheme.primaryColor,
-                          size: 20,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Icon(
+                            _isSpeaking
+                                ? Icons.volume_up_rounded
+                                : Icons.volume_up_outlined,
+                            key: ValueKey(_isSpeaking),
+                            color: _isSpeaking ? Colors.white : AppTheme.primaryColor,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
